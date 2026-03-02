@@ -35,7 +35,14 @@ export default function TaskList({ onRefresh }) {
 
   const fetchTasks = async () => {
     try {
-      const res = await fetch('/api/tasks')
+      const query = new URLSearchParams()
+
+      if (filterDate) {
+        query.set('dueDate', filterDate)
+      }
+
+      const url = query.toString() ? `/api/tasks?${query}` : '/api/tasks'
+      const res = await fetch(url)
       const data = await res.json()
       setTasks(sortTasks(data))
     } catch (e) {
@@ -47,7 +54,7 @@ export default function TaskList({ onRefresh }) {
 
   useEffect(() => {
     fetchTasks()
-  }, [])
+  }, [filterDate])
 
   const addTask = async (e) => {
     e.preventDefault()
@@ -105,21 +112,34 @@ export default function TaskList({ onRefresh }) {
         <span className="tasks-badge">{pending.length} pending</span>
       </div>
 
-      <form className="tasks-form" onSubmit={addTask}>
+      <form
+        className="tasks-form"
+        onSubmit={addTask}
+        toolname="add-task"
+        tooldescription="Create a new agenda task with an optional due date."
+        toolautosubmit="false"
+      >
         <div className="tasks-form-grid">
           <input
             type="text"
+            name="title"
+            required
             placeholder="Add a new task..."
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             className="tasks-input"
+            toolparamtitle="Task title"
+            toolparamdescription="A short title describing the task to create."
           />
 
           <input
             type="date"
+            name="dueDate"
             value={newDueDate}
             onChange={(e) => setNewDueDate(e.target.value)}
             className="tasks-date-input"
+            toolparamtitle="Due date"
+            toolparamdescription="Optional task date in YYYY-MM-DD format."
           />
         </div>
 
@@ -223,11 +243,12 @@ export default function TaskList({ onRefresh }) {
 
 function TaskItem({ task, onToggle, onDelete }) {
   return (
-    <div className={`task-card ${task.completed ? 'done' : ''}`}>
+    <div className={`task-card ${task.completed ? 'done' : ''}`} data-task-id={task.id}>
       <button
         type="button"
         className="task-check-btn"
         onClick={() => onToggle(task)}
+        aria-label={task.completed ? 'Mark as not completed' : 'Mark as completed'}
       >
         <span className="task-check-inner">{task.completed ? '✓' : ''}</span>
       </button>

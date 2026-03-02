@@ -94,13 +94,23 @@ export default function NoteList({ onRefresh }) {
         <span className="notes-badge">{notes.length} total</span>
       </div>
 
-      <form className="notes-form" onSubmit={addNote}>
+      <form
+        className="notes-form"
+        onSubmit={addNote}
+        toolname="add-note"
+        tooldescription="Save a short note or reminder for the user."
+        toolautosubmit="false"
+      >
         <textarea
+          name="content"
+          required
           placeholder="Write a note..."
           value={newContent}
           onChange={(e) => setNewContent(e.target.value)}
           className="notes-input"
           rows={4}
+          toolparamtitle="Note content"
+          toolparamdescription="The text content to save as a new note."
           onKeyDown={(e) => {
             if (e.key === 'Enter' && e.ctrlKey) addNote(e)
           }}
@@ -122,7 +132,7 @@ export default function NoteList({ onRefresh }) {
       ) : (
         <div className="notes-grid">
           {[...notes].reverse().map((note) => (
-            <div key={note.id} className="note-card">
+            <div key={note.id} className="note-card" data-note-id={note.id}>
               {editingId === note.id ? (
                 <textarea
                   className="note-edit-input"

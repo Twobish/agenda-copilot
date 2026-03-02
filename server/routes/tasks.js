@@ -9,8 +9,34 @@ function normalizeDueDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
+function normalizeBooleanQuery(value) {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return null;
+}
+
 router.get("/", (req, res) => {
-  res.json(readData(FILE));
+  let tasks = readData(FILE);
+
+  const { dueDate, completed, search } = req.query;
+
+  if (dueDate) {
+    tasks = tasks.filter((task) => (task.dueDate || "") === dueDate);
+  }
+
+  const completedFilter = normalizeBooleanQuery(completed);
+  if (completedFilter !== null) {
+    tasks = tasks.filter((task) => task.completed === completedFilter);
+  }
+
+  if (search && String(search).trim()) {
+    const query = String(search).trim().toLowerCase();
+    tasks = tasks.filter((task) =>
+      task.title.toLowerCase().includes(query)
+    );
+  }
+
+  res.json(tasks);
 });
 
 router.post("/", (req, res) => {

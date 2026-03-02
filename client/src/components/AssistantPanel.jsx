@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { executeAgendaCommand } from '../utils/webmcpDemo.js'
 import './AssistantPanel.css'
+
+function todayValue() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function tomorrowValue() {
+  const date = new Date()
+  date.setDate(date.getDate() + 1)
+  return date.toISOString().slice(0, 10)
+}
 
 const QUICK_ACTIONS = [
   {
@@ -45,13 +56,23 @@ const COMMAND_STARTERS = [
     hint: 'Example: show tasks for today',
   },
   {
+    label: 'Complete task',
+    prefix: 'complete task ',
+    hint: 'Example: complete task Buy groceries',
+  },
+  {
+    label: 'Delete task',
+    prefix: 'delete task ',
+    hint: 'Example: delete task Buy groceries',
+  },
+  {
     label: 'Notes list',
     prefix: 'list notes',
     hint: 'Shows all saved notes',
   },
 ]
 
-const TAIL_SUGGESTIONS = ['today', 'tomorrow', '2026-03-05']
+const TAIL_SUGGESTIONS = ['today', 'tomorrow', todayValue(), tomorrowValue()]
 
 export default function AssistantPanel({ onAction }) {
   const [message, setMessage] = useState('')
@@ -59,7 +80,7 @@ export default function AssistantPanel({ onAction }) {
     {
       role: 'assistant',
       text:
-        'Hi! I can help you manage tasks and notes.\n\nUse the quick actions below or choose a command starter to build your message faster.',
+        'Hi! This panel demonstrates WebMCP-style tools.\n\n• Declarative tools: add task, add note\n• Imperative tools: show tasks, complete task, delete task, list notes',
     },
   ])
   const [loading, setLoading] = useState(false)
@@ -80,7 +101,7 @@ export default function AssistantPanel({ onAction }) {
     const el = inputRef.current
     if (!el) return
     el.style.height = '0px'
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+    el.style.height = `${Math.min(el.scrollHeight, 130)}px`
   }
 
   useEffect(() => {
@@ -105,7 +126,9 @@ export default function AssistantPanel({ onAction }) {
   }
 
   const appendTail = (tail) => {
-    if (!message.trim()) {
+    const trimmed = message.trimEnd()
+
+    if (!trimmed) {
       setMessage(tail)
       setActivePrefix('')
       setActiveHint('')
@@ -113,8 +136,46 @@ export default function AssistantPanel({ onAction }) {
       return
     }
 
-    const needsSpace = message.endsWith(' ') ? '' : ' '
-    const next = `${message}${needsSpace}${tail}`
+    let next = trimmed
+
+    if (trimmed.startsWith('add task ')) {
+      const body = trimmed.replace(/^add task\s+/i, '').trim()
+
+      // if body starts with a date, convert it to title-first form
+      const leadingDateMatch = body.match(
+        /^(today|tomorrow|\d{4}-\d{2}-\d{2})\s+(.+)$/i
+      )
+
+      if (leadingDateMatch) {
+        const titlePart = leadingDateMatch[2].trim()
+        next = `add task ${titlePart} for ${tail}`
+      } else {
+        const hasExistingDate = /\s(?:for\s+)?(today|tomorrow|\d{4}-\d{2}-\d{2})$/i.test(trimmed)
+
+        if (hasExistingDate) {
+          next = trimmed.replace(
+            /\s(?:for\s+)?(today|tomorrow|\d{4}-\d{2}-\d{2})$/i,
+            ` for ${tail}`
+          )
+        } else {
+          next = `${trimmed} for ${tail}`
+        }
+      }
+    } else if (trimmed.startsWith('show tasks for ')) {
+      const hasExistingDate = /(today|tomorrow|\d{4}-\d{2}-\d{2})$/i.test(trimmed)
+
+      if (hasExistingDate) {
+        next = trimmed.replace(
+          /(today|tomorrow|\d{4}-\d{2}-\d{2})$/i,
+          tail
+        )
+      } else {
+        next = `${trimmed} ${tail}`
+      }
+    } else {
+      next = `${trimmed} ${tail}`
+    }
+
     setMessage(next)
     focusInputToEnd()
   }
@@ -137,6 +198,17 @@ export default function AssistantPanel({ onAction }) {
     setLoading(true)
 
     try {
+      const toolResult = await executeAgendaCommand(input)
+
+      if (toolResult?.handled) {
+        setHistory((prev) => [
+          ...prev,
+          { role: 'assistant', text: toolResult.reply || 'Done.' },
+        ])
+        onAction?.()
+        return
+      }
+
       const res = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -151,12 +223,14 @@ export default function AssistantPanel({ onAction }) {
       ])
 
       onAction?.()
-    } catch {
+    } catch (error) {
       setHistory((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: 'Something went wrong. Please make sure the server is running.',
+          text:
+            error?.message ||
+            'Something went wrong. Please make sure the server is running.',
         },
       ])
     } finally {
@@ -179,6 +253,9 @@ export default function AssistantPanel({ onAction }) {
 
     prefillCommand(action.value, `Continue this command: ${action.value}`)
   }
+
+  const showTailSuggestions =
+    message.startsWith('add task ') || message.startsWith('show tasks for ')
 
   return (
     <div className="assistant-panel">
@@ -281,7 +358,7 @@ export default function AssistantPanel({ onAction }) {
           </div>
         )}
 
-        {(message.startsWith('add task ') || message.startsWith('show tasks for ')) && (
+        {showTailSuggestions && (
           <div className="tail-suggestions">
             {TAIL_SUGGESTIONS.map((item) => (
               <button
